@@ -101,7 +101,8 @@ def api_request(service, base, method, **params):
 
 def api(service, base, method, **params):
     # Retry reads without replaying a tag update or sending a duplicate DM.
-    attempts = 3 if method in ("getMe", "getChatMember", "getRepLeaderboard") else 1
+    attempts = 3 if method in ("getMe", "getChatMember", "getChatAdministrators",
+                               "getRepLeaderboard") else 1
     for attempt in range(attempts):
         try:
             return api_request(service, base, method, **params)
@@ -139,6 +140,48 @@ def reputation_scores(combot, chat_id):
         cursor = {"check_from": next_cursor}
 
 
+def member_nickname(user):
+    display_name = " ".join((user.get("first_name", "") + " " +
+                             user.get("last_name", "")).split())
+    return f"{display_name[:128] or 'Member'} ({user['id']})"
+
+
+def sync_admin_titles(telegram, chat_id, dry_run, changes, stop, nicknames):
+    title = "REP : ∞"
+    updated = failed = 0
+    for member in telegram("getChatAdministrators", chat_id=chat_id):
+        if stop is not None and stop.is_set():
+            break
+        user = member["user"]
+        if user["is_bot"]:
+            continue
+        user_id = user["id"]
+        nickname = member_nickname(user)
+        if nicknames is not None:
+            nicknames[user_id] = (nickname, f"{title} (admin)")
+        if (member["status"] != "administrator" or not member.get("can_be_edited")
+                or member.get("custom_title") == title):
+            continue
+        if dry_run:
+            logging.info("Would set %s as the admin title for user %s.", title, user_id)
+        else:
+            try:
+                telegram("setChatAdministratorCustomTitle", chat_id=chat_id,
+                         user_id=user_id, custom_title=title)
+            except ApiError as error:
+                if error.code in (401, 429):
+                    raise
+                logging.warning("Could not set the admin title for user %s. %s", user_id, error)
+                failed += 1
+                continue
+            result = f"Rep: ∞ set as the admin title for {nickname}"
+            logging.info("%s", result)
+            if changes is not None:
+                changes.append(result)
+        updated += 1
+    return updated, failed
+
+
 def sync(telegram, combot, chat_id, dry_run, changes=None, stop=None, nicknames=None):
     bot = telegram("getMe")
     rights = telegram("getChatMember", chat_id=chat_id, user_id=bot["id"])
@@ -147,11 +190,18 @@ def sync(telegram, combot, chat_id, dry_run, changes=None, stop=None, nicknames=
 
     scores = reputation_scores(combot, chat_id)
     logging.info("Checking Telegram membership and tags for %d Combot scores.", len(scores))
-    changed = failed = 0
+    try:
+        changed, failed = sync_admin_titles(telegram, chat_id, dry_run, changes, stop, nicknames)
+    except ApiError as error:
+        if error.code in (401, 429):
+            raise
+        logging.warning("Admin title check failed. Continuing with regular members. %s", error)
+        changed, failed = 0, 1
     for user_id, score in scores.items():
         if stop is not None and stop.is_set():
             return False
-        tag = f"REP : {score}"
+        clear_tag = Decimal(score).is_zero()
+        tag = "" if clear_tag else f"REP : {score}"
         if len(tag) > 16:
             logging.warning("REP tag exceeds Telegram's 16-character limit for user %s.", user_id)
             failed += 1
@@ -164,22 +214,27 @@ def sync(telegram, combot, chat_id, dry_run, changes=None, stop=None, nicknames=
             if not eligible or member["user"]["is_bot"]:
                 continue
             user = member["user"]
-            display_name = " ".join((user.get("first_name", "") + " " +
-                                     user.get("last_name", "")).split())
-            nickname = f"{display_name[:128] or 'Member'} ({user_id})"
+            nickname = member_nickname(user)
+            current_tag = member.get("tag") or ""
             if nicknames is not None:
-                nicknames[user_id] = (nickname, member.get("tag"))
-            if member.get("tag") == tag:
+                nicknames[user_id] = (nickname, current_tag)
+            if current_tag == tag or (clear_tag and not current_tag.startswith("REP : ")):
                 continue
             if stop is not None and stop.is_set():
                 return False
             if dry_run:
-                logging.info("Would set %s for user %s.", tag, user_id)
+                if clear_tag:
+                    logging.info("Would clear the REP tag for user %s.", user_id)
+                else:
+                    logging.info("Would set %s for user %s.", tag, user_id)
             else:
                 telegram("setChatMemberTag", chat_id=chat_id, user_id=user_id, tag=tag)
-                logging.info("Set %s for user %s.", tag, user_id)
+                result = f"Rep: 0 cleared the tag for {nickname}" if clear_tag else (
+                    f"Rep: {score} set for {nickname}"
+                )
+                logging.info("%s", result)
                 if changes is not None:
-                    changes.append(f"Rep: {score} set for {nickname}")
+                    changes.append(result)
                 if nicknames is not None:
                     nicknames[user_id] = (nickname, tag)
             changed += 1
@@ -189,7 +244,7 @@ def sync(telegram, combot, chat_id, dry_run, changes=None, stop=None, nicknames=
             logging.warning("Could not finish syncing user %s: %s. Continuing with other members.",
                             user_id, error)
             failed += 1
-    logging.info("Read %d scores. %s %d tags. %d failed.", len(scores),
+    logging.info("Read %d scores. %s %d tags or admin titles. %d failed.", len(scores),
                  "Would update" if dry_run else "Updated", changed, failed)
     return failed == 0
 

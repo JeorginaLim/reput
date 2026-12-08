@@ -45,6 +45,8 @@ Use one running process per bot token. If the bot already has a webhook, disconn
 
 Run `python rep_bot.py --check` to verify Telegram authentication, **Manage Tags**, webhook status, and Combot score access without writing any tags or sending messages. If the console says the bot is waiting for Telegram, it will retry the connection. Once it says the bot is ready, send `/start` in the private chat and look for `Received Telegram menu request in private chat` in the console.
 
-When a member has a score on the leaderboard, the sync replaces their existing member tag with the REP tag if it differs. Members absent from the leaderboard have no score to sync. Telegram caps tags at 16 characters, and a score that would exceed that limit is logged and skipped.
+When a member has a nonzero score on the leaderboard, the sync replaces their existing member tag with the REP tag if it differs. An explicit zero clears an existing REP tag. Members absent from the leaderboard have no score to sync. Telegram caps tags at 16 characters, and a score that would exceed that limit is logged and skipped.
+
+The nickname list displays `REP : ∞` for human administrators, including the group owner. The bot also uses it as the Telegram custom title for administrators whose titles Telegram allows it to edit. Telegram restricts that operation to administrators promoted by the bot in a supergroup.
 
 [Combot reputation API](https://combot.org/api/#getrepleaderboard) · [Telegram member-tag API](https://core.telegram.org/bots/api#setchatmembertag)
