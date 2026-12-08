@@ -1,0 +1,5 @@
+__pycache__/
+.env
+.env.*
+.rep-bot-*.mode
+.rep-bot-*.tmp
