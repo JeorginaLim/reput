@@ -147,7 +147,7 @@ def member_nickname(user):
 
 
 def sync_admin_titles(telegram, chat_id, dry_run, changes, stop, nicknames):
-    title = "REP : ∞"
+    title = "͙͘͡★REP : ∞"
     updated = failed = 0
     for member in telegram("getChatAdministrators", chat_id=chat_id):
         if stop is not None and stop.is_set():
@@ -201,7 +201,7 @@ def sync(telegram, combot, chat_id, dry_run, changes=None, stop=None, nicknames=
         if stop is not None and stop.is_set():
             return False
         clear_tag = Decimal(score).is_zero()
-        tag = "" if clear_tag else f"REP : {score}"
+        tag = "" if clear_tag else f"͙͘͡★REP : {score}"
         if len(tag) > 16:
             logging.warning("REP tag exceeds Telegram's 16-character limit for user %s.", user_id)
             failed += 1
@@ -218,7 +218,7 @@ def sync(telegram, combot, chat_id, dry_run, changes=None, stop=None, nicknames=
             current_tag = member.get("tag") or ""
             if nicknames is not None:
                 nicknames[user_id] = (nickname, current_tag)
-            if current_tag == tag or (clear_tag and not current_tag.startswith("REP : ")):
+            if current_tag == tag or (clear_tag and not current_tag.startswith("͙͘͡★REP : ")):
                 continue
             if stop is not None and stop.is_set():
                 return False
@@ -229,8 +229,8 @@ def sync(telegram, combot, chat_id, dry_run, changes=None, stop=None, nicknames=
                     logging.info("Would set %s for user %s.", tag, user_id)
             else:
                 telegram("setChatMemberTag", chat_id=chat_id, user_id=user_id, tag=tag)
-                result = f"Rep: 0 cleared the tag for {nickname}" if clear_tag else (
-                    f"Rep: {score} set for {nickname}"
+                result = f"͙͘͡★Rep: 0 cleared the tag for {nickname}" if clear_tag else (
+                    f"͙͘͡★Rep: {score} set for {nickname}"
                 )
                 logging.info("%s", result)
                 if changes is not None:
